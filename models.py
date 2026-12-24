@@ -1,5 +1,4 @@
 from functools import partial
-
 import jax
 import jax.numpy as jnp
 
@@ -107,16 +106,13 @@ def test_finite_differences(z, theta0, data, n_dirs=5, eps=1e-5, tol=1e-6):
 
 
 def test_hand_derivation(theta0, data):
-    """T = 1. Derive on paper:
-         (a) d phi / d lr_0
-         (b) d phi / d w_i  for each i
-    in terms of grad phi at theta_1 and per-example gradients at theta_0.
-    Code your formulas here and compare with metagrad_direct(..., num_steps=1).
-
+    """
+    T = 1 check: compare AD against the hand-derived metagradient.
     With theta_1 = theta_0 - lr_0 * g,  g = (1/N) sum_i (1 + w_i) grad l_i(theta_0):
-      (a) d phi / d lr_0 = -<grad phi(theta_1), g>
-      (b) d phi / d w_i  = -(lr_0 / N) <grad phi(theta_1), grad l_i(theta_0)>
+        (a) d phi / d lr_0 = -<grad phi(theta_1), g>
+        (b) d phi / d w_i  = -(lr_0 / N) <grad phi(theta_1), grad l_i(theta_0)>
     theta_0 does not depend on z, so no Hessian terms appear.
+    The metagradient for lr[1:] is zero, since only one step is taken.
     """
     z = base_z()
     lr0, w = z["lr"][0], z["w"]

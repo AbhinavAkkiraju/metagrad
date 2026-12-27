@@ -46,11 +46,11 @@ def train(step, z, state0, data, num_steps=T):
     final_state, _ = jax.lax.scan(one_step, state0, jnp.arange(num_steps))
     return final_state
 
-def f(z, step, state0, data, num_steps=T):
+def f(z, step, phi, state0, data, num_steps=T):
     return phi(train(step, z, state0, data, num_steps), data)
 
-def metagrad_direct(step, z, state0, data, num_steps=T):
-    return jax.grad(f)(z, step, state0, data, num_steps)
+def metagrad_direct(step, phi, z, state0, data, num_steps=T):
+    return jax.grad(f)(z, step, phi, state0, data, num_steps)
 
 @partial(jax.jit, static_argnames=("step",))
 def step_jit(step, state, z, t, data):
@@ -97,7 +97,7 @@ def replay_reverse(step, state_start, t_start, n, z, data, k, counter):
             yield from replay_reverse(step, pieces[j], t_start + starts[j], length, z, data, k, counter)
         counter.release(len(pieces))
 
-def metagrad_replay(step, z, state0, data, num_steps=T, k=2, counter=None):
+def metagrad_replay(step, phi, z, state0, data, num_steps=T, k=2, counter=None):
     counter = counter if counter is not None else Counter()
     state = state0
     for t in range(num_steps): state = do_step(step, state, z, t, data, counter)
@@ -124,19 +124,19 @@ def tree_dot(a, b):
 
 def test_training_works(z, state0, data):
     before = phi(state0, data)
-    after = f(z, adam_step, state0, data)
+    after = f(z, adam_step, phi, state0, data)
     print(f"  val loss: {float(before):.4f} -> {float(after):.4f}")
     assert after < 0.5 * before, "Adam is not reducing the loss"
     print("Adam trains: OK")
 
 
 def test_finite_differences(z, state0, data, n_dirs=5, eps=1e-6, tol=1e-5):
-    g = metagrad_direct(adam_step, z, state0, data)
+    g = metagrad_direct(adam_step, phi, z, state0, data)
     for i in range(n_dirs):
         v = random_direction(jax.random.PRNGKey(200 + i), z)
         zp = jax.tree.map(lambda a, b: a + eps * b, z, v)
         zm = jax.tree.map(lambda a, b: a - eps * b, z, v)
-        fd = (f(zp, adam_step, state0, data) - f(zm, adam_step, state0, data)) / (2 * eps)
+        fd = (f(zp, adam_step, phi, state0, data) - f(zm, adam_step, phi, state0, data)) / (2 * eps)
         pred = tree_dot(g, v)
         rel = abs(fd - pred) / max(abs(fd), abs(pred), 1e-12)
         print(f"  dir {i}: fd = {float(fd):+.8e}  pred = {float(pred):+.8e}  rel err = {float(rel):.1e}")
@@ -153,9 +153,9 @@ def scaled_err(a, b):
 
 def test_replay_matches_direct(z, state0, data, tol=1e-10):
     for n in (1, 2, 5, 17, 20):
-        g_direct = metagrad_direct(adam_step, z, state0, data, num_steps=n)
+        g_direct = metagrad_direct(adam_step, phi, z, state0, data, num_steps=n)
         for k in (2, 3, 4, max(n, 2)):
-            g_rep = metagrad_replay(adam_step, z, state0, data, num_steps=n, k=k)
+            g_rep = metagrad_replay(adam_step, phi, z, state0, data, num_steps=n, k=k)
             err = scaled_err(g_rep, g_direct)
             assert err < tol, f"T={n}, k={k}: {err:.2e}"
         print(f"  T = {n:2d}: REPLAY matches direct AD for k = 2, 3, 4, T")

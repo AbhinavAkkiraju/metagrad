@@ -13,6 +13,12 @@ All code in here was hand-written by me except for the Claude-written tests at t
 - **Tiny LLM:** a small character-level transformer on TinyShakespeare, with REPLAY computing exact metagradients through its training.
 - **Experiment:** corrupt some of the training data, then see whether the metagradient flags the bad examples, and whether metagradient descent on the data weights can clean the training set up.
 
+## What it shows
+- REPLAY gives the same metagradient as plain autodiff (to ~1e-15) while storing far fewer training states.
+- On the tiny LLM, one metagradient picks out the corrupted training data well above chance (AUROC 0.76), and removing what it flags improves test loss more than removing random data.
+- A few rounds of metagradient descent on the data weights beat training on everything and roughly match training on only the clean data.
+- With longer training runs, the metagradient stays exact but stops predicting what actually happens when you change the data, which looks like the non-smoothness issue the paper describes.
+
 ## Running it
 
 ```bash
@@ -20,5 +26,3 @@ pip install jax
 curl -o input.txt https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt
 python experiments.py
 ```
-
-Each file also runs its own tests. Everything runs on CPU.
